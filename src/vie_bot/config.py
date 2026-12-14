@@ -20,11 +20,13 @@ class Settings(BaseSettings):
     # Facultatif : sans valeur (ou si la clé est refusée), le bot la relit sur api_key_page_url
     civiweb_api_key: str | None = None
 
-    # Critères de classification (listes séparées par des virgules), voir classify.py
-    it_countries: str = "US,CA,AU,NZ,PH,TH,VN,SG,MY,ID,KH,LA,MM,BN"
-    it_extra_keywords: str = ""
-    hr_extra_keywords: str = ""
-    exclude_extra_keywords: str = ""
+    # Critères = filtres de recherche du site (listes séparées par des virgules).
+    # Spécialités : 24 = Systèmes et logiciels informatiques, 212 = Informatique scientifique
+    # et industrielle, 100 = Ressources humaines. Zones : 2 = Amérique du Nord, 4 = Asie et Pacifique.
+    it_specializations: str = "24,212"
+    it_zones: str = "2,4"
+    hr_specializations: str = "100"
+    hr_zones: str = ""  # vide = toutes les zones
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

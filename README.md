@@ -5,7 +5,7 @@ Bot de monitoring des offres de VIE (Volontariat International en Entreprise) pu
 ## ✨ Fonctionnalités
 
 - **Monitoring temps réel** — vérifie les nouvelles offres toutes les 60 secondes
-- **Filtrage IT/RH** — ne notifie que les offres IT/réseau (Amérique du Nord, Océanie, Asie du Sud-Est) et RH (partout), classification par mots-clés sur le titre
+- **Filtrage IT/RH comme sur le site** — filtres serveur de la recherche Business France : spécialités « Systèmes et logiciels informatiques » + « Informatique scientifique et industrielle » en Amérique du Nord et Asie/Pacifique (🟠 IT), « Ressources humaines » partout (🟣 RH)
 - **Notifications Discord riches** — embeds avec drapeaux pays 🇫🇷🇩🇪🇮🇹, indemnité, dates, télétravail, couleur par catégorie (🟠 IT / 🟣 RH)
 - **Async & paginé** — récupération de toutes les offres via `httpx` (l'API plafonne à 200 résultats par page)
 - **Stockage SQLite** — persistance crash-safe des IDs (remplace `ids.txt`)
@@ -42,8 +42,8 @@ docker compose up -d
 |---|---|---|
 | `DISCORD_WEBHOOK_URL` | *(obligatoire)* | URL du webhook Discord |
 | `CIVIWEB_API_KEY` | *(auto)* | Header `X-API-KEY` de l'API Business France. Facultatif : lu dans la page publique et rafraîchi sur 401/403 |
-| `IT_COUNTRIES` | Amérique du Nord, Océanie, Asie du Sud-Est | Codes pays ISO pour les offres IT, séparés par des virgules |
-| `IT_EXTRA_KEYWORDS`, `HR_EXTRA_KEYWORDS`, `EXCLUDE_EXTRA_KEYWORDS` | *(vide)* | Mots-clés ajoutés aux listes de `classify.py` |
+| `IT_SPECIALIZATIONS`, `IT_ZONES` | `24,212`, `2,4` | Identifiants de spécialités et de zones de la recherche Business France pour les offres IT |
+| `HR_SPECIALIZATIONS`, `HR_ZONES` | `100`, *(vide = toutes)* | Idem pour les offres RH |
 | `CHECK_INTERVAL` | `60` | Intervalle en secondes entre chaque vérification |
 | `SEARCH_LIMIT` | `5000` | Nombre max d'offres à récupérer |
 | `DATA_DIR` | `/app/data` | Répertoire de stockage SQLite |
@@ -59,16 +59,9 @@ docker compose up -d
 "activitySectorId": [],                               # Secteurs d'activité
 ```
 
-### Personnaliser la classification IT/RH
+### Identifiants de spécialités et de zones
 
-Le bot ne notifie que les offres classées **IT** (mots-clés + pays cible) ou **RH**
-(mots-clés, sans restriction géo). Tout éditer dans `src/vie_bot/classify.py` :
-
-- `IT_COUNTRIES` — pays cibles pour la catégorie IT (codes ISO)
-- `IT_INCLUDE` / `IT_EXCLUDE` — mots-clés IT et exceptions (ex: "Business Developer" est exclu)
-- `HR_INCLUDE` — mots-clés RH
-
-Lancez `python src/vie_bot/classify.py` après modification pour valider les asserts.
+Ce sont ceux du formulaire de recherche du site (lus le 14/12/2026). Spécialités : 24 Systèmes et logiciels informatiques, 212 Informatique scientifique et industrielle, 100 Ressources humaines, 19 Finance, 193 Commerce, 59 Production industrielle... Zones : 1 Afrique subsaharienne, 2 Amérique du Nord, 3 Amérique latine, 4 Asie et Pacifique, 5 Europe occidentale, 6 Europe centrale et orientale, 7 Afrique du Nord, 8 Proche et Moyen-Orient. Si un critère ne renvoie plus aucune offre, le bot alerte sur Discord (identifiants probablement renommés).
 
 ## 🖥️ Utilisation locale
 
@@ -100,7 +93,6 @@ vie-bot/
 │   ├── __main__.py     # Point d'entrée + boucle scheduler
 │   ├── config.py       # Pydantic Settings
 │   ├── api.py          # Client API Business France (async, paginé)
-│   ├── classify.py     # Classification des offres (IT / RH / hors critères)
 │   ├── discord.py      # Webhook Discord + formatage embed
 │   ├── resilience.py   # Cadence des alertes d'erreur Discord
 │   ├── scheduler.py    # Logique de vérification des offres
@@ -118,9 +110,9 @@ vie-bot/
 
 1. Interroge l'API `/api/Offers/search` toutes les 60 secondes (paginé, 200 offres/page)
 2. Compare les IDs avec la base SQLite locale
-3. Classe chaque nouvelle offre : **IT** (mots-clés + pays cible) / **RH** (mots-clés) / hors critères
-4. Pour les offres IT ou RH, formate et envoie un embed Discord (couleur par catégorie)
-5. Sauvegarde tous les IDs traités dans SQLite (envoyés + hors critères), pour ne jamais les retraiter
+3. Les offres IT et RH sont celles que renvoie la recherche filtrée (spécialités + zones), sans mots-clés
+4. Pour chaque nouvelle offre, formate et envoie un embed Discord (couleur par catégorie)
+5. Sauvegarde les IDs envoyés dans SQLite, pour ne jamais les renvoyer
 
 ## 📱 Configuration du Webhook Discord
 
@@ -133,7 +125,7 @@ vie-bot/
 - **401 Unauthorized sur `/api/Offers/search`** → le bot relit automatiquement la clé dans la page publique. Si l'erreur persiste, Business France a changé le format de sa page (`API_KEY:"..."`) : adapter `extract_api_key` dans `api.py`. Le bot envoie une alerte Discord dès le 1er échec, puis toutes les ~10 min tant que l'erreur persiste.
 - **403 `Ip Forbidden` sur `/api/Offers/search`** → l'hôte de l'API a changé (fin 11/2026 : `civiweb-api-prd.azurewebsites.net` fermé à toutes les IP, remplacé par `api-mon-vie-via.businessfrance.fr`). Le bot relit l'URL (`API_ENDPOINT:"…/Offers"`) et la clé dans la page publique sur 401/403/404. Si l'alerte persiste, vérifier cette page puis adapter `extract_search_url` dans `api.py`. L'alerte Discord indique l'heure du dernier cycle réussi.
 - **400 Bad Request sur `/api/Offers/search`** → l'API plafonne `limit` à 200 ; le bot pagine automatiquement, mais si Business France change encore ce plafond, ajustez `PAGE_SIZE` dans `api.py`.
-- **Pas de notifications alors que de nouvelles offres existent** → normal si elles ne matchent ni les critères IT ni RH (voir `classify.py`)
+- **Pas de notifications alors que de nouvelles offres existent** → normal si elles sortent des filtres IT/RH (voir « Identifiants de spécialités et de zones »)
 - **Erreurs de connexion** → l'API Business France peut être temporairement indisponible
 - **Trop de notifications au démarrage** → assurez-vous que le volume `/app/data` est bien monté
 

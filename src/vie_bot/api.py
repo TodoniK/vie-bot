@@ -76,10 +76,10 @@ async def refresh_api_key(client: httpx.AsyncClient) -> str:
     return key
 
 
-async def _search(client: httpx.AsyncClient, skip: int) -> dict[str, Any]:
+async def _search(client: httpx.AsyncClient, skip: int, filters: dict[str, list[str]]) -> dict[str, Any]:
     if not _api_key:
         await refresh_api_key(client)
-    payload = {**BASE_PAYLOAD, "limit": PAGE_SIZE, "skip": skip}
+    payload = {**BASE_PAYLOAD, **filters, "limit": PAGE_SIZE, "skip": skip}
     for attempt in (1, 2):
         resp = await client.post(
             _search_url,
@@ -97,8 +97,8 @@ async def _search(client: httpx.AsyncClient, skip: int) -> dict[str, Any]:
     raise AssertionError("unreachable")
 
 
-async def fetch_all_offers(client: httpx.AsyncClient) -> list[dict[str, Any]]:
-    """Récupère toutes les offres (données complètes) depuis l'API de recherche, paginé.
+async def fetch_all_offers(client: httpx.AsyncClient, filters: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
+    """Récupère les offres (données complètes) correspondant aux filtres, paginé.
 
     /api/Offers/search renvoie déjà toutes les données nécessaires à l'embed
     Discord (titre, pays, indemnité, dates, contact...) : pas besoin d'un
@@ -113,7 +113,7 @@ async def fetch_all_offers(client: httpx.AsyncClient) -> list[dict[str, Any]]:
             logger.warning("search_limit (%d) atteint, arrêt de la pagination", settings.search_limit)
             break
 
-        data = await _search(client, skip)
+        data = await _search(client, skip, filters or {})
         page = data.get("result", [])
         total = data.get("count", 0)
         offers.extend(page)
