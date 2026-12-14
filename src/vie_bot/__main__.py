@@ -52,10 +52,13 @@ async def _run() -> None:
             logger.exception("Error during check cycle")
             consecutive_failures += 1
             if should_alert(consecutive_failures):
+                # Le compteur repart à 0 au redémarrage, le heartbeat (volume) non
+                age = heartbeat_age()
+                last_ok = f"il y a {age / 3600:.1f} h" if age is not None else "jamais"
                 await send_error_alert(
                     "🔴 Bot VIE en erreur",
                     f"```{e}```\n{consecutive_failures} échec(s) consécutif(s) "
-                    f"depuis le début de l'incident.",
+                    f"depuis le dernier démarrage. Dernier cycle réussi : {last_ok}.",
                 )
 
         # Attente interruptible

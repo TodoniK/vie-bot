@@ -34,11 +34,14 @@ BASE_PAYLOAD = {
     "entreprisesIds": [0],
 }
 
-# Clé courante : variable d'environnement, sinon relue sur la page publique
+# Clé et URL courantes : variable d'environnement / config, sinon relues sur la page publique
 _api_key: str | None = settings.civiweb_api_key
+_search_url: str = settings.api_search_url
 
 # Le front Nuxt sérialise sa config publique : ...,API_KEY:"l+Kw\u002F...",...
 _API_KEY_RE = re.compile(r'[,{]API_KEY:"((?:[^"\\]|\\.)*)"')
+# ... et l'hôte de l'API : API_ENDPOINT:"https:\u002F\u002Fapi-mon-vie-via.businessfrance.fr\u002Fapi\u002FOffers"
+_OFFERS_ENDPOINT_RE = re.compile(r'API_ENDPOINT:"((?:[^"\\]|\\.)*)"')
 
 
 def extract_api_key(html: str) -> str | None:
@@ -47,8 +50,17 @@ def extract_api_key(html: str) -> str | None:
     return json.loads(f'"{m.group(1)}"') if m else None
 
 
+def extract_search_url(html: str) -> str | None:
+    """Extrait l'URL /Offers/search du HTML (Business France a déjà changé d'hôte une fois)."""
+    for m in _OFFERS_ENDPOINT_RE.finditer(html):
+        url = json.loads(f'"{m.group(1)}"')
+        if url.endswith("/Offers"):
+            return url + "/search"
+    return None
+
+
 async def refresh_api_key(client: httpx.AsyncClient) -> str:
-    global _api_key
+    global _api_key, _search_url
     resp = await client.get(settings.api_key_page_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
     resp.raise_for_status()
     key = extract_api_key(resp.text)
@@ -57,6 +69,10 @@ async def refresh_api_key(client: httpx.AsyncClient) -> str:
     if key != _api_key:
         logger.info("Clé API Business France (re)chargée depuis la page publique")
     _api_key = key
+    url = extract_search_url(resp.text)
+    if url and url != _search_url:
+        logger.info("URL de recherche Business France changée : %s", url)
+        _search_url = url
     return key
 
 
@@ -66,13 +82,13 @@ async def _search(client: httpx.AsyncClient, skip: int) -> dict[str, Any]:
     payload = {**BASE_PAYLOAD, "limit": PAGE_SIZE, "skip": skip}
     for attempt in (1, 2):
         resp = await client.post(
-            settings.api_search_url,
+            _search_url,
             json=payload,
             headers={**HEADERS, "X-API-KEY": _api_key or ""},
             timeout=30,
         )
-        # Clé périmée (Business France a redéployé son front) : on la relit une fois
-        if resp.status_code in (401, 403) and attempt == 1:
+        # Clé ou hôte périmés (Business France a redéployé son front) : on relit la page une fois
+        if resp.status_code in (401, 403, 404) and attempt == 1:
             logger.warning("API %s : rafraîchissement de la clé", resp.status_code)
             await refresh_api_key(client)
             continue

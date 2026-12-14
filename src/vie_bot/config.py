@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     data_dir: str = "/app/data"
     log_level: str = "INFO"
 
-    # API Business France
-    api_base_url: str = "https://civiweb-api-prd.azurewebsites.net/api"
+    # API Business France (ancien hôte civiweb-api-prd.azurewebsites.net : 403 Ip Forbidden depuis fin 11/2026)
+    api_base_url: str = "https://api-mon-vie-via.businessfrance.fr/api"
     # Page publique dont le HTML embarque la clé X-API-KEY (API_KEY:"...")
     api_key_page_url: str = "https://mon-vie-via.businessfrance.fr/offres/recherche"
     # Facultatif : sans valeur (ou si la clé est refusée), le bot la relit sur api_key_page_url

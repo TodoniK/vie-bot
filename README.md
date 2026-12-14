@@ -131,6 +131,7 @@ vie-bot/
 
 - **Pas de notifications** → vérifiez `DISCORD_WEBHOOK_URL` et les logs Docker
 - **401 Unauthorized sur `/api/Offers/search`** → le bot relit automatiquement la clé dans la page publique. Si l'erreur persiste, Business France a changé le format de sa page (`API_KEY:"..."`) : adapter `extract_api_key` dans `api.py`. Le bot envoie une alerte Discord dès le 1er échec, puis toutes les ~10 min tant que l'erreur persiste.
+- **403 `Ip Forbidden` sur `/api/Offers/search`** → l'hôte de l'API a changé (fin 11/2026 : `civiweb-api-prd.azurewebsites.net` fermé à toutes les IP, remplacé par `api-mon-vie-via.businessfrance.fr`). Le bot relit l'URL (`API_ENDPOINT:"…/Offers"`) et la clé dans la page publique sur 401/403/404. Si l'alerte persiste, vérifier cette page puis adapter `extract_search_url` dans `api.py`. L'alerte Discord indique l'heure du dernier cycle réussi.
 - **400 Bad Request sur `/api/Offers/search`** → l'API plafonne `limit` à 200 ; le bot pagine automatiquement, mais si Business France change encore ce plafond, ajustez `PAGE_SIZE` dans `api.py`.
 - **Pas de notifications alors que de nouvelles offres existent** → normal si elles ne matchent ni les critères IT ni RH (voir `classify.py`)
 - **Erreurs de connexion** → l'API Business France peut être temporairement indisponible
