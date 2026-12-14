@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -37,6 +38,8 @@ BASE_PAYLOAD = {
 # Clé et URL courantes : variable d'environnement / config, sinon relues sur la page publique
 _api_key: str | None = settings.civiweb_api_key
 _search_url: str = settings.api_search_url
+# Dernière clé/URL connues : le site public peut être en panne au redémarrage alors que l'API répond
+CACHE_PATH = Path(settings.data_dir) / "api.json"
 
 # Le front Nuxt sérialise sa config publique : ...,API_KEY:"l+Kw\u002F...",...
 _API_KEY_RE = re.compile(r'[,{]API_KEY:"((?:[^"\\]|\\.)*)"')
@@ -59,6 +62,15 @@ def extract_search_url(html: str) -> str | None:
     return None
 
 
+def _load_cache() -> None:
+    global _api_key, _search_url
+    try:
+        cached = json.loads(CACHE_PATH.read_text())
+        _api_key, _search_url = cached["key"], cached["url"]
+    except (OSError, ValueError, KeyError):
+        pass
+
+
 async def refresh_api_key(client: httpx.AsyncClient) -> str:
     global _api_key, _search_url
     resp = await client.get(settings.api_key_page_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
@@ -73,10 +85,17 @@ async def refresh_api_key(client: httpx.AsyncClient) -> str:
     if url and url != _search_url:
         logger.info("URL de recherche Business France changée : %s", url)
         _search_url = url
+    try:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_PATH.write_text(json.dumps({"key": _api_key, "url": _search_url}))
+    except OSError:
+        logger.warning("Cache de la clé API non écrit", exc_info=True)
     return key
 
 
 async def _search(client: httpx.AsyncClient, skip: int, filters: dict[str, list[str]]) -> dict[str, Any]:
+    if not _api_key:
+        _load_cache()
     if not _api_key:
         await refresh_api_key(client)
     payload = {**BASE_PAYLOAD, **filters, "limit": PAGE_SIZE, "skip": skip}
